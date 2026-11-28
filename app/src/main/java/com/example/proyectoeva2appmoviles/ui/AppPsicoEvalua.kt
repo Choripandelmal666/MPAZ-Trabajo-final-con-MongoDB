@@ -45,11 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.proyectoeva2appmoviles.data.Aplicacion
-import com.example.proyectoeva2appmoviles.data.BaseHelper
 import com.example.proyectoeva2appmoviles.data.MemoriaAplicaciones
 import com.example.proyectoeva2appmoviles.data.Usuario
-import com.example.proyectoeva2appmoviles.data.instrumentoDisponible
-import com.example.proyectoeva2appmoviles.data.preguntasHabitos
+import com.example.proyectoeva2appmoviles.data.Material
 import com.example.proyectoeva2appmoviles.ui.theme.Blanco
 import com.example.proyectoeva2appmoviles.ui.theme.Borde
 import com.example.proyectoeva2appmoviles.ui.theme.Fondo
@@ -61,6 +59,9 @@ import com.example.proyectoeva2appmoviles.ui.theme.Texto
 import com.example.proyectoeva2appmoviles.ui.theme.TextoSuave
 import com.example.proyectoeva2appmoviles.ui.theme.Verde
 import com.example.proyectoeva2appmoviles.ui.theme.VerdeSuave
+import androidx.activity.compose.BackHandler
+import com.example.proyectoeva2appmoviles.data.MemoriaMateriales
+import com.example.proyectoeva2appmoviles.data.Puente
 
 private val FormaTarjeta = RoundedCornerShape(16.dp)
 private val FormaBoton = RoundedCornerShape(14.dp)
@@ -80,13 +81,34 @@ private sealed class Pantalla {
     data object Ingreso : Pantalla()
     data class Preguntas(val codigo: String) : Pantalla()
     data object Enviado : Pantalla()
+
+    data object Materiales : Pantalla()
+    data class EditarMaterial(val id: String) : Pantalla()
 }
 
 @Composable
-fun AppPsicoEvalua(base: BaseHelper) {
-    val memoria = remember { MemoriaAplicaciones() }
+fun AppPsicoEvalua() {
+    val puente = remember { Puente() }
+    val memoria = remember { MemoriaAplicaciones(puente) }
+    val materiales = remember { MemoriaMateriales(puente) }
     var sesion by remember { mutableStateOf<Usuario?>(null) }
     var pantalla by remember { mutableStateOf<Pantalla>(Pantalla.Inicio) }
+
+    BackHandler(enabled = pantalla !is Pantalla.Inicio) {
+        pantalla = when (pantalla) {
+            Pantalla.Login, Pantalla.Ingreso, Pantalla.Enviado -> Pantalla.Inicio
+            Pantalla.Lista -> {
+                sesion = null
+                Pantalla.Inicio
+            }
+            Pantalla.Nueva, Pantalla.Materiales -> Pantalla.Lista
+            is Pantalla.Detalle -> Pantalla.Lista
+            is Pantalla.EditarMaterial -> Pantalla.Materiales
+            is Pantalla.Preguntas -> Pantalla.Ingreso
+            Pantalla.Inicio -> Pantalla.Inicio
+        }
+    }
+
 
     Scaffold(containerColor = Fondo) { innerPadding ->
         Column(
@@ -103,33 +125,76 @@ fun AppPsicoEvalua(base: BaseHelper) {
                     onEstudiante = { pantalla = Pantalla.Ingreso }
                 )
                 Pantalla.Login -> PantallaLogin(
-                    base = base,
+                    puente = puente,
                     onEntrar = {
                         sesion = it
                         pantalla = Pantalla.Lista
                     },
                     onVolver = { pantalla = Pantalla.Inicio }
                 )
-                Pantalla.Lista -> PantallaLista(
-                    base = memoria,
-                    usuario = sesion?.usuario ?: "",
-                    onNueva = { pantalla = Pantalla.Nueva },
-                    onAbrir = { pantalla = Pantalla.Detalle(it) },
-                    onVolver = {
-                        sesion = null
-                        pantalla = Pantalla.Inicio
+                Pantalla.Lista -> {
+                    if (sesion == null) {
+                        pantalla = Pantalla.Login
+                    } else {
+                        PantallaLista(
+                            base = memoria,
+                            usuario = sesion?.usuario ?: "",
+                            onNueva = { pantalla = Pantalla.Nueva },
+                            onMateriales = { pantalla = Pantalla.Materiales },
+                            onAbrir = { pantalla = Pantalla.Detalle(it) },
+                            onVolver = {
+                                sesion = null
+                                pantalla = Pantalla.Inicio
+                            }
+                        )
                     }
-                )
-                Pantalla.Nueva -> PantallaNueva(
-                    base = memoria,
-                    onVolver = { pantalla = Pantalla.Lista }
-                )
-                is Pantalla.Detalle -> PantallaDetalle(
-                    base = memoria,
-                    codigo = actual.codigo,
-                    usuario = sesion?.usuario ?: "",
-                    onVolver = { pantalla = Pantalla.Lista }
-                )
+                }
+                Pantalla.Nueva -> {
+                    if (sesion == null) {
+                        pantalla = Pantalla.Login
+                    } else {
+                        PantallaNueva(
+                            base = memoria,
+                            materiales = materiales,
+                            onVolver = { pantalla = Pantalla.Lista }
+                        )
+                    }
+                }
+                is Pantalla.Detalle -> {
+                    if (sesion == null) {
+                        pantalla = Pantalla.Login
+                    } else {
+                        PantallaDetalle(
+                            base = memoria,
+                            codigo = actual.codigo,
+                            usuario = sesion?.usuario ?: "",
+                            onVolver = { pantalla = Pantalla.Lista }
+                        )
+                    }
+                }
+                Pantalla.Materiales -> {
+                    if (sesion == null) {
+                        pantalla = Pantalla.Login
+                    } else {
+                        PantallaMateriales(
+                            materiales = materiales,
+                            onAbrir = { pantalla = Pantalla.EditarMaterial(it) },
+                            onVolver = { pantalla = Pantalla.Lista }
+                        )
+                    }
+                }
+                is Pantalla.EditarMaterial -> {
+                    if (sesion == null) {
+                        pantalla = Pantalla.Login
+                    } else {
+                        PantallaEditarMaterial(
+                            base = memoria,
+                            materiales = materiales,
+                            id = actual.id,
+                            onVolver = { pantalla = Pantalla.Materiales }
+                        )
+                    }
+                }
                 Pantalla.Ingreso -> PantallaIngreso(
                     base = memoria,
                     onEntrar = { pantalla = Pantalla.Preguntas(it) },
@@ -137,6 +202,7 @@ fun AppPsicoEvalua(base: BaseHelper) {
                 )
                 is Pantalla.Preguntas -> PantallaPreguntas(
                     base = memoria,
+                    materiales = materiales,
                     codigo = actual.codigo,
                     onEnviado = { pantalla = Pantalla.Enviado }
                 )
@@ -275,7 +341,7 @@ private fun PantallaInicio(onPsicologo: () -> Unit, onEstudiante: () -> Unit) {
 
 @Composable
 private fun PantallaLogin(
-    base: BaseHelper,
+    puente: Puente,
     onEntrar: (Usuario) -> Unit,
     onVolver: () -> Unit
 ) {
@@ -286,7 +352,7 @@ private fun PantallaLogin(
     Barra("Ingreso del psicólogo", onVolver)
     Etiqueta("Cuenta profesional")
     Text("Inicia sesión", color = Texto, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-    Text("La base solo guarda el id, el usuario y la contraseña.", color = TextoSuave)
+    Text("La cuenta se comprueba en la base de datos.", color = TextoSuave)
     OutlinedTextField(
         value = usuario,
         onValueChange = { usuario = it },
@@ -305,7 +371,7 @@ private fun PantallaLogin(
         shape = FormaTarjeta
     )
     BotonVerde("Entrar") {
-        val encontrado = base.ingresar(usuario, contrasena)
+        val encontrado = puente.ingresar(usuario, contrasena)
         if (encontrado == null) {
             aviso = "Usuario o contraseña incorrectos."
         } else {
@@ -341,9 +407,11 @@ private fun PantallaLista(
     base: MemoriaAplicaciones,
     usuario: String,
     onNueva: () -> Unit,
+    onMateriales: () -> Unit,
     onAbrir: (String) -> Unit,
     onVolver: () -> Unit
 ) {
+
     val lista = base.listar()
     Barra("Aplicaciones", onVolver)
     Etiqueta("Psicólogo PIE · $usuario")
@@ -360,6 +428,7 @@ private fun PantallaLista(
         )
     }
     BotonVerde("+   Nueva aplicación", onClick = onNueva)
+    BotonBlanco("Materiales", onClick = onMateriales)
     if (lista.isEmpty()) {
         Text("Todavía no hay aplicaciones.", color = TextoSuave)
     }
@@ -402,18 +471,23 @@ private fun FilaAplicacion(aplicacion: Aplicacion, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PantallaNueva(base: MemoriaAplicaciones, onVolver: () -> Unit) {
+private fun PantallaNueva(
+    base: MemoriaAplicaciones, materiales: MemoriaMateriales, onVolver: () -> Unit) {
     var estudiante by remember { mutableStateOf("") }
     var curso by remember { mutableStateOf(cursos.first()) }
     var codigo by remember { mutableStateOf<String?>(null) }
     var aviso by remember { mutableStateOf("") }
+    var materialId by remember { mutableStateOf(materiales.listar().firstOrNull()?.id) }
 
     Barra("Nueva aplicación", onVolver)
     Etiqueta("Aplicación simulada")
     Text("Configura la actividad", color = Texto, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Text("Completa los datos ficticios antes de generar el código.", color = TextoSuave)
-    CajaDato("Instrumento", instrumentoDisponible)
-    Text("Prueba psicométrica: pendiente de autorización. Sin preguntas.", color = TextoSuave, fontSize = 13.sp)
+    SelectorMaterial(
+        materiales = materiales.listar(),
+        elegidoId = materialId,
+        onElegir = { materialId = it }
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SelectorCurso(
             curso = curso,
@@ -435,7 +509,12 @@ private fun PantallaNueva(base: MemoriaAplicaciones, onVolver: () -> Unit) {
                     aviso = "Escribe el identificador."
                     return@BotonVerde
                 }
-                val nuevo = base.crear(estudiante.trim(), curso.trim())
+                val material = materialId?.let { materiales.buscar(it) }
+                if (material == null || material.preguntas.isEmpty()) {
+                    aviso = "Elige un material con preguntas."
+                    return@BotonVerde
+                }
+                val nuevo = base.crear(estudiante.trim(), curso.trim(), material.nombre)
                 if (nuevo == null) {
                     aviso = "No se pudo crear la aplicación."
                 } else {
@@ -627,11 +706,18 @@ private fun PantallaIngreso(
 }
 
 @Composable
-private fun PantallaPreguntas(base: MemoriaAplicaciones, codigo: String, onEnviado: () -> Unit) {
+private fun PantallaPreguntas(
+    base: MemoriaAplicaciones,
+    materiales: MemoriaMateriales,
+    codigo: String,
+    onEnviado: () -> Unit
+) {
     var indice by remember { mutableIntStateOf(0) }
     var puntos by remember { mutableIntStateOf(0) }
     var respuestas by remember { mutableStateOf(listOf<String>()) }
-    val pregunta = preguntasHabitos[indice]
+    val aplicacion = base.buscar(codigo)
+    val material = aplicacion?.let { materiales.buscarPorNombre(it.instrumento) }
+    val preguntas = material?.preguntas.orEmpty()
 
     LaunchedEffect(codigo) {
         val actual = base.buscar(codigo)
@@ -640,8 +726,14 @@ private fun PantallaPreguntas(base: MemoriaAplicaciones, codigo: String, onEnvia
         }
     }
 
-    Etiqueta("Hábitos de estudio")
-    Text("Pregunta ${indice + 1} de ${preguntasHabitos.size}", color = TextoSuave)
+    if (preguntas.isEmpty()) {
+        Text("Este material no tiene preguntas.", color = TextoSuave)
+        return
+    }
+
+    val pregunta = preguntas[indice]
+    Etiqueta(material?.nombre ?: "Material")
+    Text("Pregunta ${indice + 1} de ${preguntas.size}", color = TextoSuave)
     Text(pregunta.texto, color = Texto, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
     if (indice == 0) {
         Text("Responde según lo que haces en clases. No hay respuestas buenas ni malas.", color = TextoSuave)
@@ -650,7 +742,7 @@ private fun PantallaPreguntas(base: MemoriaAplicaciones, codigo: String, onEnvia
         TarjetaOpcion(opcion.texto, "") {
             val nuevas = respuestas + "${indice + 1}. ${opcion.texto}"
             val total = puntos + opcion.puntos
-            if (indice == preguntasHabitos.lastIndex) {
+            if (indice == preguntas.lastIndex) {
                 base.enviar(codigo, nuevas.joinToString("\n"), total.toString())
                 onEnviado()
             } else {
@@ -698,4 +790,142 @@ private fun PantallaEnviado(onVolver: () -> Unit) {
         )
         BotonBlanco("Volver al inicio", onVolver)
     }
+}
+
+@Composable
+private fun PantallaMateriales(
+    materiales: MemoriaMateriales,
+    onAbrir: (String) -> Unit,
+    onVolver: () -> Unit
+) {
+    var nombre by remember { mutableStateOf("") }
+    var aviso by remember { mutableStateOf("") }
+    var lista by remember { mutableStateOf(materiales.listar()) }
+
+    Barra("Materiales", onVolver)
+    Text("Crea o modifica un material", color = Texto, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text("Estos son los cuestionarios que después se asignan a un estudiante.", color = TextoSuave)
+    Campo("Nombre del material", nombre, { nombre = it }, Modifier.fillMaxWidth())
+    BotonVerde("Crear material") {
+        val id = materiales.crear(nombre)
+        if (id == null) {
+            aviso = "Escribe un nombre que no esté repetido."
+        } else {
+            nombre = ""
+            aviso = ""
+            lista = materiales.listar()
+            onAbrir(id)
+        }
+    }
+    if (aviso.isNotEmpty()) Text(aviso, color = Texto)
+    lista.forEach { material ->
+        FilaMaterial(material.nombre, material.preguntas.size) { onAbrir(material.id) }
+    }
+}
+
+@Composable
+private fun FilaMaterial(nombre: String, cantidad: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(FormaTarjeta)
+            .border(1.dp, Borde, FormaTarjeta)
+            .background(Blanco)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(nombre, color = Texto, fontWeight = FontWeight.SemiBold)
+            Text("$cantidad preguntas", color = TextoSuave, fontSize = 13.sp)
+        }
+        Text("›", color = TextoSuave, fontSize = 20.sp)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectorMaterial(
+    materiales: List<Material>,
+    elegidoId: String?,
+    onElegir: (String) -> Unit
+) {
+    var abierto by remember { mutableStateOf(false) }
+    val elegido = materiales.find { it.id == elegidoId }?.nombre ?: "Elige un material"
+    ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
+        OutlinedTextField(
+            value = elegido,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Material") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = abierto) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            shape = FormaTarjeta
+        )
+        ExposedDropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+            materiales.forEach { material ->
+                DropdownMenuItem(
+                    text = { Text(material.nombre) },
+                    onClick = {
+                        onElegir(material.id)
+                        abierto = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PantallaEditarMaterial(
+    base: MemoriaAplicaciones,
+    materiales: MemoriaMateriales,
+    id: String,
+    onVolver: () -> Unit
+) {
+    var material by remember { mutableStateOf(materiales.buscar(id)) }
+    var nombre by remember(material?.id) { mutableStateOf(material?.nombre ?: "") }
+    var aviso by remember { mutableStateOf("") }
+    val actual = material
+
+    Barra("Editar material", onVolver)
+    if (actual == null) {
+        Text("No se encontró ese material.", color = TextoSuave)
+        return
+    }
+    Campo("Nombre", nombre, { nombre = it }, Modifier.fillMaxWidth())
+    BotonVerde("Guardar nombre") {
+        val anterior = materiales.cambiarNombre(actual.id, nombre)
+        if (anterior == null) {
+            aviso = "Ese nombre está vacío o repetido."
+        } else {
+            base.renombrarInstrumento(anterior, nombre.trim())
+            material = materiales.buscar(actual.id)
+            aviso = "Nombre guardado."
+        }
+    }
+    actual.preguntas.forEachIndexed { indice, pregunta ->
+        EditorPregunta(
+            numero = indice + 1,
+            textoInicial = pregunta.texto,
+            onGuardar = { texto ->
+                val ok = materiales.cambiarPregunta(actual.id, indice, texto)
+                aviso = if (ok) "Pregunta guardada." else "La pregunta no puede quedar vacía."
+                material = materiales.buscar(actual.id)
+            }
+        )
+    }
+    BotonVerde("Agregar pregunta") {
+        materiales.agregarPregunta(actual.id)
+        material = materiales.buscar(actual.id)
+        aviso = ""
+    }
+    if (aviso.isNotEmpty()) Text(aviso, color = Verde, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun EditorPregunta(numero: Int, textoInicial: String, onGuardar: (String) -> Unit) {
+    var texto by remember(textoInicial) { mutableStateOf(textoInicial) }
+    Campo("Pregunta $numero", texto, { texto = it }, Modifier.fillMaxWidth())
+    BotonBlanco("Guardar pregunta $numero") { onGuardar(texto) }
 }

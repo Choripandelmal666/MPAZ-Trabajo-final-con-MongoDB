@@ -42,7 +42,7 @@ class BaseHelper(context: Context) : SQLiteOpenHelper(
         cursor.use {
             if (!it.moveToFirst()) return null
             return Usuario(
-                id = it.getLong(0),
+                id = it.getLong(0).toString(),
                 usuario = it.getString(1),
                 contrasena = it.getString(2)
             )
